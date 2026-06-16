@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SplitWave</title>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#080810;--surface:#11111C;--surface2:#18182A;
+  --accent:#C8F53A;--purple:#7C3AED;--cyan:#3AFFD4;--green:#3AFFA0;
+  --text:#F0F0F5;--muted:#6B6B88;--border:#252538;--danger:#FF4455;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100svh;display:flex;flex-direction:column;align-items:center;overflow-x:hidden}
+.screen{display:none;width:100%;min-height:100svh;flex-direction:column;padding:24px 20px 40px;max-width:440px}
+.screen.active{display:flex}
+.logo{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.3em;color:var(--accent);text-transform:uppercase;margin-bottom:32px}
+.home-title{font-size:40px;font-weight:800;line-height:1.0;margin-bottom:8px}
+.home-title span{color:var(--accent)}
+.home-sub{font-size:13px;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:40px;line-height:1.6}
+.btn{width:100%;padding:16px;border-radius:14px;border:none;font-family:'Syne',sans-serif;font-size:15px;font-weight:700;cursor:pointer;transition:transform .12s,opacity .12s;letter-spacing:.02em;margin-bottom:10px}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--accent);color:var(--bg)}
+.btn-secondary{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn-ghost{background:none;color:var(--muted);font-size:13px;padding:12px}
+.btn:disabled{opacity:.4;pointer-events:none}
+.input-group{margin-bottom:16px}
+.input-label{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;margin-bottom:8px;display:block}
+input[type=text],input[type=file]{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;color:var(--text);font-family:'Syne',sans-serif;font-size:15px;outline:none;transition:border-color .2s}
+input[type=text]:focus{border-color:var(--accent)}
+input[type=file]{padding:12px 16px;cursor:pointer}
+.code-input{font-family:'DM Mono',monospace;font-size:28px;font-weight:500;text-align:center;letter-spacing:.3em;text-transform:uppercase}
+.section-title{font-size:22px;font-weight:800;margin-bottom:4px}
+.section-sub{font-size:11px;font-family:'DM Mono',monospace;color:var(--muted);margin-bottom:24px}
+.room-code-box{background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:20px;text-align:center;margin-bottom:16px}
+.room-code{font-family:'DM Mono',monospace;font-size:44px;font-weight:500;color:var(--accent);letter-spacing:.3em}
+.room-code-hint{font-size:11px;color:var(--muted);margin-top:6px}
+#qr-container{display:flex;justify-content:center;margin:12px 0}
+#qr-container canvas,#qr-container img{border-radius:8px}
+.status-row{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.status-dot.waiting{background:var(--muted);animation:blink 1.5s ease infinite}
+.status-dot.connected{background:var(--green)}
+.status-dot.error{background:var(--danger)}
+@keyframes blink{0%,100%{opacity:.3}50%{opacity:1}}
+.status-text{font-family:'DM Mono',monospace;font-size:12px;color:var(--muted)}
+.status-text.connected{color:var(--green)}
+.song-info-box{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:16px;display:flex;align-items:center;gap:12px}
+.song-art{width:50px;height:50px;border-radius:10px;background:linear-gradient(135deg,var(--surface2),var(--border));display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+.song-meta{flex:1;min-width:0}
+.song-name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.song-role{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);margin-top:3px}
+.layer-badge{font-size:9px;font-family:'DM Mono',monospace;padding:3px 8px;border-radius:20px;letter-spacing:.05em;white-space:nowrap}
+.layer-0{background:rgba(200,245,58,.12);color:var(--accent);border:1px solid rgba(200,245,58,.3)}
+.layer-1{background:rgba(124,58,237,.12);color:#a78bfa;border:1px solid rgba(124,58,237,.3)}
+.layer-2{background:rgba(58,255,212,.12);color:var(--cyan);border:1px solid rgba(58,255,212,.3)}
+.conn-bar{background:var(--surface2);border:1px solid rgba(58,255,160,.2);border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.conn-left{display:flex;align-items:center;gap:8px}
+.conn-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:blink 1.5s ease infinite}
+.conn-label{font-family:'DM Mono',monospace;font-size:11px;color:var(--green)}
+.conn-layers{display:flex;gap:4px}
+
+/* Waveform */
+.waveform{display:flex;align-items:center;justify-content:center;gap:2px;height:36px;margin:10px 0}
+.wave-bar{width:3px;background:var(--accent);border-radius:2px;height:4px;transition:height .1s}
+.wave-bar.odd{background:#a78bfa}
+
+/* VU meters */
+.vu-section{margin:8px 0}
+.vu-row{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.vu-label{font-family:'DM Mono',monospace;font-size:9px;width:50px;flex-shrink:0}
+.vu-track{flex:1;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.vu-fill{height:100%;border-radius:3px;transition:width .1s;width:0%}
+.vu-fill-0{background:var(--accent)}
+.vu-fill-1{background:#a78bfa}
+.vu-fill-2{background:var(--cyan)}
+
+/* Progress */
+.progress-wrap{margin:8px 0 4px}
+.progress-bar{height:3px;background:var(--border);border-radius:2px;cursor:pointer;position:relative}
+.progress-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--accent),#a78bfa);transition:width .5s linear}
+.progress-times{display:flex;justify-content:space-between;font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);margin-top:4px;margin-bottom:14px}
+
+/* Controls */
+.controls{display:flex;align-items:center;justify-content:center;gap:24px;margin:10px 0}
+.ctrl{background:none;border:none;color:var(--text);cursor:pointer;font-size:26px;opacity:.5;transition:opacity .15s;padding:8px}
+.ctrl:hover{opacity:1}
+.ctrl.play-btn{width:60px;height:60px;background:var(--accent);border-radius:50%;color:var(--bg);font-size:22px;opacity:1;display:flex;align-items:center;justify-content:center;box-shadow:0 0 24px rgba(200,245,58,.25)}
+
+/* Master fader */
+.fader-row{display:flex;align-items:center;gap:10px;margin:8px 0 14px}
+.fader-label{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);width:52px;flex-shrink:0}
+input[type=range]{flex:1;accent-color:var(--accent);cursor:pointer}
+.fader-val{font-family:'DM Mono',monospace;font-size:11px;color:var(--accent);width:36px;text-align:right}
+
+/* Bottom bar */
+.bottom-bar{display:flex;gap:8px;margin-top:8px}
+.bottom-btn{flex:1;padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);font-family:'DM Mono',monospace;font-size:11px;cursor:pointer;position:relative;transition:border-color .2s}
+.bottom-btn.active{border-color:var(--accent);color:var(--accent)}
+.badge{position:absolute;top:-5px;right:-5px;background:var(--danger);color:white;border-radius:50%;width:16px;height:16px;font-size:9px;display:flex;align-items:center;justify-content:center;display:none}
+.badge.show{display:flex}
+
+/* Panels */
+.panel{display:none;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-top:10px}
+.panel.active{display:block}
+.panel-title{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;margin-bottom:12px}
+
+/* EQ */
+.eq-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.eq-label{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);width:48px;flex-shrink:0}
+.eq-val{font-family:'DM Mono',monospace;font-size:10px;color:var(--text);width:36px;text-align:right}
+
+/* Chat */
+.chat-messages{height:140px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:10px;padding-right:4px}
+.chat-msg{max-width:80%;padding:6px 10px;border-radius:10px;font-size:12px;line-height:1.4}
+.chat-msg.mine{align-self:flex-end;background:rgba(200,245,58,.12);border:1px solid rgba(200,245,58,.2);color:var(--text)}
+.chat-msg.theirs{align-self:flex-start;background:var(--surface2);border:1px solid var(--border);color:var(--text)}
+.chat-msg .chat-layer{font-family:'DM Mono',monospace;font-size:9px;margin-bottom:2px}
+.chat-input-row{display:flex;gap:8px}
+.chat-input-row input{flex:1;padding:8px 12px;border-radius:10px;font-size:13px}
+.chat-send{padding:8px 14px;border-radius:10px;border:none;background:var(--accent);color:var(--bg);font-family:'Syne',sans-serif;font-weight:700;cursor:pointer;font-size:13px}
+
+/* Ready screen */
+.ready-count{text-align:center;font-family:'DM Mono',monospace;font-size:12px;color:var(--muted);margin:8px 0}
+
+/* Countdown */
+.countdown-overlay{position:fixed;inset:0;background:rgba(8,8,16,.96);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:100}
+.countdown-overlay.active{display:flex}
+.countdown-num{font-size:120px;font-weight:800;color:var(--accent);line-height:1}
+.countdown-label{font-family:'DM Mono',monospace;font-size:13px;color:var(--muted);margin-top:16px;letter-spacing:.2em}
+
+/* Unlock overlay */
+.unlock-overlay{position:fixed;inset:0;background:rgba(8,8,16,.97);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:200;gap:16px;padding:32px;text-align:center}
+.unlock-overlay.active{display:flex}
+.unlock-overlay h2{font-size:24px;font-weight:800}
+.unlock-overlay p{font-size:13px;color:var(--muted);font-family:'DM Mono',monospace;line-height:1.6}
+.unlock-btn{padding:18px 32px;border-radius:16px;border:none;background:var(--accent);color:var(--bg);font-family:'Syne',sans-serif;font-size:16px;font-weight:700;cursor:pointer}
+
+.error-box{background:rgba(255,68,85,.1);border:1px solid rgba(255,68,85,.3);border-radius:10px;padding:12px 16px;margin-bottom:12px;font-size:13px;color:var(--danger);display:none}
+.error-box.active{display:block}
+.spacer{flex:1}
+.mt8{margin-top:8px}
+.divider{height:1px;background:var(--border);margin:14px 0}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div class="screen active" id="screen-home">
+  <div class="logo">⬡ SplitWave</div>
+  <div class="home-title">La canción que <span>nace</span> al estar juntos.</div>
+  <p class="home-sub mt8">Dos dispositivos. Dos capas de audio.<br>Una experiencia única.</p>
+  <div class="spacer"></div>
+  <button class="btn btn-primary" onclick="goTo('screen-host')">Crear sala — Capa A</button>
+  <button class="btn btn-secondary" onclick="goTo('screen-join')">Unirme a sala — Capa B/C</button>
+  <p style="text-align:center;font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:12px">Hasta 3 dispositivos por sala</p>
+</div>
+
+<!-- HOST SETUP -->
+<div class="screen" id="screen-host">
+  <div class="logo">⬡ SplitWave</div>
+  <div class="section-title">Crear sala</div>
+  <div class="section-sub">// Capa A — vos sos el host</div>
+  <div class="input-group">
+    <label class="input-label">Nombre de la canción</label>
+    <input type="text" id="host-song-name" placeholder="ej: Madrugada — El Kuelgue">
+  </div>
+  <div class="input-group">
+    <label class="input-label">Tu archivo de audio (Capa A)</label>
+    <input type="file" id="host-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus" onchange="onHostFile(this)">
+  </div>
+  <div class="error-box" id="host-error"></div>
+  <div class="spacer"></div>
+  <button class="btn btn-primary" id="host-create-btn" onclick="createRoom()" disabled>Crear sala →</button>
+  <button class="btn btn-ghost" onclick="goTo('screen-home')">← Volver</button>
+</div>
+
+<!-- WAITING -->
+<div class="screen" id="screen-waiting">
+  <div class="logo">⬡ SplitWave</div>
+  <div class="section-title">Sala creada</div>
+  <div class="section-sub">// compartí el código o el QR</div>
+  <div class="room-code-box">
+    <div class="room-code" id="display-code">----</div>
+    <div class="room-code-hint">Ingresalo en "Unirme a sala"</div>
+  </div>
+  <div id="qr-container"></div>
+  <button class="btn btn-secondary" onclick="shareRoom()" style="margin-bottom:12px">📤 Compartir link</button>
+  <div class="status-row">
+    <div class="status-dot waiting" id="waiting-dot"></div>
+    <div class="status-text" id="waiting-text">Esperando participantes… (0/3)</div>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn btn-ghost" onclick="disconnect()">Cancelar</button>
+</div>
+
+<!-- JOIN -->
+<div class="screen" id="screen-join">
+  <div class="logo">⬡ SplitWave</div>
+  <div class="section-title">Unirse a sala</div>
+  <div class="section-sub">// Capa B o C según orden de entrada</div>
+  <div class="input-group">
+    <label class="input-label">Código de sala</label>
+    <input type="text" id="join-code" class="code-input" placeholder="XXXX" maxlength="4" oninput="checkJoinBtn()">
+  </div>
+  <div class="input-group">
+    <label class="input-label">Tu archivo de audio</label>
+    <input type="file" id="guest-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.opus" onchange="onGuestFile(this)">
+  </div>
+  <div class="error-box" id="join-error"></div>
+  <div class="spacer"></div>
+  <button class="btn btn-primary" id="join-btn" onclick="joinRoom()" disabled>Conectarme →</button>
+  <button class="btn btn-ghost" onclick="goTo('screen-home')">← Volver</button>
+</div>
+
+<!-- READY -->
+<div class="screen" id="screen-ready">
+  <div class="logo">⬡ SplitWave</div>
+  <div class="section-title">¡Conectados!</div>
+  <div class="section-sub">// todos en la sala</div>
+  <div class="song-info-box">
+    <div class="song-art">🎵</div>
+    <div class="song-meta">
+      <div class="song-name" id="ready-song-name">—</div>
+      <div class="song-role" id="ready-role">—</div>
+    </div>
+    <span class="layer-badge" id="ready-badge">CAPA A</span>
+  </div>
+  <div class="status-row">
+    <div class="status-dot connected"></div>
+    <div class="status-text connected" id="ready-status">Conectado</div>
+  </div>
+  <div class="ready-count" id="ready-count"></div>
+  <div style="background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:14px;margin-top:4px">
+    <p style="font-size:12px;color:var(--muted);line-height:1.7;font-family:'DM Mono',monospace">
+      Cuando todos toquen "¡Listo!", la canción arranca en 3 segundos en todos los dispositivos.
+    </p>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn btn-primary" id="ready-btn" onclick="sendReady()">¡Listo! ✓</button>
+  <button class="btn btn-secondary" id="rehearsal-btn" onclick="sendRehearsal()" style="display:none">🎸 Modo ensayo (sin countdown)</button>
+  <button class="btn btn-ghost" onclick="disconnect()">Cancelar</button>
+</div>
+
+<!-- PLAYING -->
+<div class="screen" id="screen-playing">
+  <div class="logo">⬡ SplitWave</div>
+
+  <div class="conn-bar">
+    <div class="conn-left">
+      <div class="conn-dot"></div>
+      <span class="conn-label" id="conn-label">Sincronizados</span>
+    </div>
+    <div class="conn-layers" id="conn-layers"></div>
+  </div>
+
+  <div class="song-info-box">
+    <div class="song-art">🎵</div>
+    <div class="song-meta">
+      <div class="song-name" id="playing-song-name">—</div>
+      <div class="song-role" id="playing-role">—</div>
+    </div>
+    <span class="layer-badge" id="playing-badge">CAPA A</span>
+  </div>
+
+  <div class="waveform" id="waveform">
+    <div class="wave-bar" data-i="0"></div><div class="wave-bar odd" data-i="1"></div>
+    <div class="wave-bar" data-i="2"></div><div class="wave-bar odd" data-i="3"></div>
+    <div class="wave-bar" data-i="4"></div><div class="wave-bar odd" data-i="5"></div>
+    <div class="wave-bar" data-i="6"></div><div class="wave-bar odd" data-i="7"></div>
+    <div class="wave-bar" data-i="8"></div><div class="wave-bar odd" data-i="9"></div>
+    <div class="wave-bar" data-i="10"></div><div class="wave-bar odd" data-i="11"></div>
+    <div class="wave-bar" data-i="12"></div><div class="wave-bar odd" data-i="13"></div>
+    <div class="wave-bar" data-i="14"></div><div class="wave-bar odd" data-i="15"></div>
+    <div class="wave-bar" data-i="16"></div><div class="wave-bar odd" data-i="17"></div>
+    <div class="wave-bar" data-i="18"></div><div class="wave-bar odd" data-i="19"></div>
+  </div>
+
+  <div class="vu-section" id="vu-section"></div>
+
+  <!-- Master fader (host only) -->
+  <div class="fader-row" id="fader-row" style="display:none">
+    <span class="fader-label">VOL MAESTRO</span>
+    <input type="range" id="master-fader" min="0" max="100" value="100" oninput="onMasterFader(this.value)">
+    <span class="fader-val" id="fader-val">100%</span>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-bar" onclick="seek(event)">
+      <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+    </div>
+    <div class="progress-times">
+      <span id="time-current">0:00</span>
+      <span id="time-total">0:00</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="ctrl" onclick="skip(-10)">⟨⟨</button>
+    <button class="ctrl play-btn" id="play-btn" onclick="togglePlay()">▶</button>
+    <button class="ctrl" onclick="skip(10)">⟩⟩</button>
+  </div>
+
+  <div class="bottom-bar">
+    <button class="bottom-btn" id="btn-eq" onclick="togglePanel('eq')">🎚 EQ</button>
+    <button class="bottom-btn" id="btn-chat" onclick="togglePanel('chat')">💬 Chat<span class="badge" id="chat-badge">0</span></button>
+  </div>
+
+  <!-- EQ Panel -->
+  <div class="panel" id="panel-eq">
+    <div class="panel-title">Ecualizador — Tu capa</div>
+    <div class="eq-row">
+      <span class="eq-label">Bajos</span>
+      <input type="range" min="-12" max="12" value="0" oninput="onEQ('low',this.value)" style="flex:1;accent-color:var(--accent)">
+      <span class="eq-val" id="eq-low">0dB</span>
+    </div>
+    <div class="eq-row">
+      <span class="eq-label">Medios</span>
+      <input type="range" min="-12" max="12" value="0" oninput="onEQ('mid',this.value)" style="flex:1;accent-color:var(--accent)">
+      <span class="eq-val" id="eq-mid">0dB</span>
+    </div>
+    <div class="eq-row">
+      <span class="eq-label">Agudos</span>
+      <input type="range" min="-12" max="12" value="0" oninput="onEQ('high',this.value)" style="flex:1;accent-color:var(--accent)">
+      <span class="eq-val" id="eq-high">0dB</span>
+    </div>
+    <button onclick="resetEQ()" style="font-size:11px;background:none;border:1px solid var(--border);color:var(--muted);padding:6px 12px;border-radius:8px;cursor:pointer;margin-top:4px">Reset EQ</button>
+  </div>
+
+  <!-- Chat Panel -->
+  <div class="panel" id="panel-chat">
+    <div class="panel-title">Chat de sala</div>
+    <div class="chat-messages" id="chat-messages"></div>
+    <div class="chat-input-row">
+      <input type="text" id="chat-input" placeholder="Escribí algo…" maxlength="300" onkeydown="if(event.key==='Enter')sendChat()">
+      <button class="chat-send" onclick="sendChat()">→</button>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+  <button class="btn btn-ghost" onclick="disconnect()" style="margin-top:8px">Desconectar</button>
+</div>
+
+<!-- COUNTDOWN -->
+<div class="countdown-overlay" id="countdown">
+  <div class="countdown-num" id="countdown-num">3</div>
+  <div class="countdown-label">SINCRONIZANDO…</div>
+</div>
+
+<!-- UNLOCK OVERLAY (iOS fix) -->
+<div class="unlock-overlay" id="unlock-overlay">
+  <div style="font-size:48px">🔊</div>
+  <h2>Tocá para activar el audio</h2>
+  <p>iOS requiere un toque para habilitar la reproducción de audio.</p>
+  <button class="unlock-btn" onclick="handleUnlock()">Activar audio ▶</button>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const S = {
+  socket: null, role: null, layer: 0, roomCode: null,
+  audioCtx: null, audioBuffer: null, sourceNode: null,
+  gainNode: null, analyser: null, eqLow: null, eqMid: null, eqHigh: null,
+  startedAt: null, offsetAt: 0, playing: false,
+  songName: '', totalDevices: 1,
+  unlockedAudio: false, pendingStartAt: null,
+  unreadChat: 0, activePanel: null,
+  vuLevels: [0, 0, 0],
+};
+
+const LAYER_COLORS = ['var(--accent)', '#a78bfa', 'var(--cyan)'];
+const LAYER_NAMES  = ['A', 'B', 'C'];
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+function goTo(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0, 0);
+  // Read join code from URL
+  if (id === 'screen-home') {
+    const p = new URLSearchParams(location.search).get('join');
+    if (p) { setTimeout(() => { document.getElementById('join-code').value = p.toUpperCase(); goTo('screen-join'); checkJoinBtn(); }, 100); }
+  }
+}
+
+// ── File handling ──────────────────────────────────────────────────────────
+function onHostFile(input) {
+  if (input.files.length) { unlockAudioCtx(input.files[0]); }
+  document.getElementById('host-create-btn').disabled = !input.files.length;
+}
+function onGuestFile(input) {
+  if (input.files.length) { unlockAudioCtx(input.files[0]); }
+  checkJoinBtn();
+}
+function checkJoinBtn() {
+  const code = document.getElementById('join-code').value.trim();
+  const file = document.getElementById('guest-file').files.length;
+  document.getElementById('join-btn').disabled = !(file && code.length === 4);
+}
+
+// ── Audio Context ──────────────────────────────────────────────────────────
+function unlockAudioCtx(file) {
+  if (!S.audioCtx) S.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  // iOS: play silent buffer synchronously within user gesture
+  const silentBuf = S.audioCtx.createBuffer(1, 1, 22050);
+  const src = S.audioCtx.createBufferSource();
+  src.buffer = silentBuf;
+  src.connect(S.audioCtx.destination);
+  src.start(0);
+  S.audioCtx.resume().catch(() => {});
+  S.unlockedAudio = true;
+  if (file) loadAudio(file);
+}
+
+async function loadAudio(file) {
+  const arr = await file.arrayBuffer();
+  S.audioBuffer = await S.audioCtx.decodeAudioData(arr);
+  document.getElementById('time-total').textContent = fmt(S.audioBuffer.duration);
+}
+
+function buildChain() {
+  S.gainNode  = S.audioCtx.createGain();
+  S.analyser  = S.audioCtx.createAnalyser(); S.analyser.fftSize = 64;
+  S.eqLow     = S.audioCtx.createBiquadFilter(); S.eqLow.type  = 'lowshelf';  S.eqLow.frequency.value  = 200;
+  S.eqMid     = S.audioCtx.createBiquadFilter(); S.eqMid.type  = 'peaking';   S.eqMid.frequency.value  = 1000; S.eqMid.Q.value = 1;
+  S.eqHigh    = S.audioCtx.createBiquadFilter(); S.eqHigh.type = 'highshelf'; S.eqHigh.frequency.value = 5000;
+}
+
+function startPlayback(offset = 0) {
+  if (!S.audioBuffer) return;
+  if (S.sourceNode) { try { S.sourceNode.stop(); } catch(e){} }
+  if (!S.gainNode) buildChain();
+  const src = S.audioCtx.createBufferSource();
+  src.buffer = S.audioBuffer;
+  src.connect(S.analyser);
+  S.analyser.connect(S.eqLow);
+  S.eqLow.connect(S.eqMid);
+  S.eqMid.connect(S.eqHigh);
+  S.eqHigh.connect(S.gainNode);
+  S.gainNode.connect(S.audioCtx.destination);
+  src.start(0, Math.max(offset, 0));
+  S.sourceNode = src;
+  S.startedAt  = S.audioCtx.currentTime - offset;
+  S.offsetAt   = offset;
+  S.playing    = true;
+  updatePlayBtn();
+  startLoops();
+  src.onended = () => { if (S.playing) { S.playing = false; updatePlayBtn(); } };
+}
+
+function pausePlayback(pos) {
+  if (S.sourceNode) { try { S.sourceNode.stop(); } catch(e){} S.sourceNode = null; }
+  S.offsetAt = pos; S.playing = false; updatePlayBtn();
+}
+
+function currentPos() {
+  if (!S.audioBuffer) return 0;
+  return S.playing ? (S.audioCtx.currentTime - S.startedAt) : S.offsetAt;
+}
+
+// ── Controls ───────────────────────────────────────────────────────────────
+function togglePlay() {
+  if (!S.audioBuffer) return;
+  S.audioCtx.resume();
+  const pos = currentPos();
+  if (S.playing) {
+    pausePlayback(pos);
+    S.socket.emit('transport', { action: 'pause', position: pos, serverTime: Date.now() });
+  } else {
+    startPlayback(pos);
+    S.socket.emit('transport', { action: 'play', position: pos, serverTime: Date.now() });
+  }
+}
+function skip(sec) {
+  const pos = Math.max(0, Math.min(currentPos() + sec, S.audioBuffer.duration - 1));
+  if (S.playing) startPlayback(pos); else S.offsetAt = pos;
+  S.socket.emit('transport', { action: S.playing ? 'play' : 'seek', position: pos, serverTime: Date.now() });
+}
+function seek(e) {
+  const bar = e.currentTarget, rect = bar.getBoundingClientRect();
+  const pos = ((e.clientX - rect.left) / rect.width) * S.audioBuffer.duration;
+  if (S.playing) startPlayback(pos); else S.offsetAt = pos;
+  S.socket.emit('transport', { action: S.playing ? 'play' : 'seek', position: pos, serverTime: Date.now() });
+}
+
+// ── Master fader ───────────────────────────────────────────────────────────
+function onMasterFader(val) {
+  document.getElementById('fader-val').textContent = val + '%';
+  if (S.gainNode) S.gainNode.gain.setTargetAtTime(val / 100, S.audioCtx.currentTime, 0.05);
+  S.socket.emit('master_volume', { volume: val / 100 });
+}
+
+// ── EQ ────────────────────────────────────────────────────────────────────
+function onEQ(band, val) {
+  document.getElementById('eq-' + band).textContent = (val >= 0 ? '+' : '') + val + 'dB';
+  const node = band === 'low' ? S.eqLow : band === 'mid' ? S.eqMid : S.eqHigh;
+  if (node) node.gain.value = parseFloat(val);
+}
+function resetEQ() {
+  ['low', 'mid', 'high'].forEach(b => {
+    document.querySelectorAll('#panel-eq input[type=range]').forEach(r => r.value = 0);
+    onEQ(b, 0);
+  });
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────────
+function sendChat() {
+  const inp = document.getElementById('chat-input');
+  const text = inp.value.trim();
+  if (!text) return;
+  S.socket.emit('chat_message', { text });
+  inp.value = '';
+}
+function addChatMsg({ text, layer, senderId, time }) {
+  const mine = senderId === S.socket.id;
+  const box = document.getElementById('chat-messages');
+  const msg = document.createElement('div');
+  msg.className = 'chat-msg ' + (mine ? 'mine' : 'theirs');
+  const color = LAYER_COLORS[layer] || 'var(--muted)';
+  msg.innerHTML = `<div class="chat-layer" style="color:${color}">CAPA ${LAYER_NAMES[layer] || layer}</div>${text}`;
+  box.appendChild(msg);
+  box.scrollTop = box.scrollHeight;
+  if (S.activePanel !== 'chat') {
+    S.unreadChat++;
+    const badge = document.getElementById('chat-badge');
+    badge.textContent = S.unreadChat;
+    badge.classList.add('show');
+  }
+}
+
+// ── Panels ────────────────────────────────────────────────────────────────
+function togglePanel(name) {
+  const panel = document.getElementById('panel-' + name);
+  const btn   = document.getElementById('btn-' + name);
+  if (S.activePanel === name) {
+    panel.classList.remove('active'); btn.classList.remove('active');
+    S.activePanel = null;
+  } else {
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.bottom-btn').forEach(b => b.classList.remove('active'));
+    panel.classList.add('active'); btn.classList.add('active');
+    S.activePanel = name;
+    if (name === 'chat') {
+      S.unreadChat = 0;
+      document.getElementById('chat-badge').classList.remove('show');
+      document.getElementById('chat-messages').scrollTop = 99999;
+    }
+  }
+}
+
+// ── VU meters ─────────────────────────────────────────────────────────────
+function buildVU(total) {
+  const sec = document.getElementById('vu-section');
+  sec.innerHTML = '';
+  for (let i = 0; i < total; i++) {
+    const color = LAYER_COLORS[i];
+    sec.innerHTML += `
+      <div class="vu-row">
+        <span class="vu-label" style="color:${color}">CAPA ${LAYER_NAMES[i]}</span>
+        <div class="vu-track"><div class="vu-fill" id="vu-fill-${i}" style="background:${color}"></div></div>
+      </div>`;
+  }
+}
+function setVU(layer, level) {
+  const el = document.getElementById('vu-fill-' + layer);
+  if (el) el.style.width = Math.min(level * 100, 100) + '%';
+}
+
+// ── Loops ─────────────────────────────────────────────────────────────────
+let progressInterval = null, vuInterval = null;
+function startLoops() {
+  if (progressInterval) clearInterval(progressInterval);
+  progressInterval = setInterval(() => {
+    if (!S.audioBuffer) return;
+    const pos = currentPos(), dur = S.audioBuffer.duration;
+    document.getElementById('progress-fill').style.width = Math.min(pos / dur * 100, 100) + '%';
+    document.getElementById('time-current').textContent = fmt(pos);
+  }, 500);
+
+  if (S.analyser && !vuInterval) {
+    const data = new Uint8Array(S.analyser.frequencyBinCount);
+    const bars = document.querySelectorAll('.wave-bar');
+    vuInterval = setInterval(() => {
+      S.analyser.getByteFrequencyData(data);
+      const step = Math.floor(data.length / bars.length);
+      bars.forEach((b, i) => { b.style.height = Math.max(3, data[i * step] / 255 * 36) + 'px'; });
+      const avg = data.reduce((a, b) => a + b, 0) / data.length / 255;
+      setVU(S.layer, avg);
+      S.socket.volatile.emit('vu_level', { level: avg, layer: S.layer });
+    }, 100);
+  }
+}
+function stopLoops() {
+  clearInterval(progressInterval); clearInterval(vuInterval);
+  progressInterval = null; vuInterval = null;
+}
+
+// ── Countdown ──────────────────────────────────────────────────────────────
+function showCountdown(delayMs) {
+  const overlay = document.getElementById('countdown');
+  const numEl   = document.getElementById('countdown-num');
+  overlay.classList.add('active');
+  let count = Math.ceil(delayMs / 1000);
+  numEl.textContent = count;
+  const iv = setInterval(() => {
+    count--;
+    if (count <= 0) { clearInterval(iv); overlay.classList.remove('active'); }
+    else numEl.textContent = count;
+  }, 1000);
+}
+
+// ── iOS unlock ─────────────────────────────────────────────────────────────
+function handleUnlock() {
+  document.getElementById('unlock-overlay').classList.remove('active');
+  if (!S.audioCtx) return;
+  S.audioCtx.resume().then(() => {
+    S.unlockedAudio = true;
+    if (S.pendingStartAt !== null) {
+      const lag = (Date.now() - S.pendingStartAt) / 1000;
+      startPlayback(Math.max(lag, 0));
+      S.pendingStartAt = null;
+    }
+  });
+}
+
+// ── Socket ─────────────────────────────────────────────────────────────────
+function initSocket() {
+  if (S.socket) return;
+  S.socket = io();
+
+  S.socket.on('room_created', ({ code, layer }) => {
+    S.layer = layer; S.roomCode = code;
+    document.getElementById('display-code').textContent = code;
+    // Generate QR
+    document.getElementById('qr-container').innerHTML = '';
+    new QRCode(document.getElementById('qr-container'), {
+      text: location.origin + '/?join=' + code,
+      width: 140, height: 140,
+      colorDark: '#C8F53A', colorLight: '#11111C'
+    });
+    goTo('screen-waiting');
+  });
+
+  S.socket.on('room_joined', ({ layer, song }) => {
+    S.layer = layer; S.songName = song;
+    setupReady();
+  });
+
+  S.socket.on('room_update', ({ total, layers }) => {
+    S.totalDevices = total;
+    document.getElementById('waiting-text').className = 'status-text connected';
+    document.getElementById('waiting-dot').className = 'status-dot connected';
+    document.getElementById('waiting-text').textContent = `${total} dispositivo${total > 1 ? 's' : ''} conectado${total > 1 ? 's' : ''}`;
+    if (total > 1) setTimeout(setupReady, 400);
+  });
+
+  S.socket.on('ready_update', ({ readyCount, total }) => {
+    document.getElementById('ready-count').textContent = `${readyCount} de ${total} listos`;
+  });
+
+  S.socket.on('start_sync', ({ startAt }) => {
+    const delay = startAt - Date.now();
+    showCountdown(delay);
+    setupPlayingScreen();
+    goTo('screen-playing');
+    setTimeout(() => {
+      if (S.audioCtx && S.audioCtx.state === 'running') {
+        startPlayback(0);
+      } else {
+        S.pendingStartAt = startAt;
+        document.getElementById('unlock-overlay').classList.add('active');
+      }
+    }, Math.max(delay, 0));
+  });
+
+  S.socket.on('rehearsal_start', () => {
+    setupPlayingScreen();
+    goTo('screen-playing');
+  });
+
+  S.socket.on('transport', ({ action, position, serverTime }) => {
+    const lag = (Date.now() - serverTime) / 1000;
+    if (action === 'play')  startPlayback(position + lag);
+    else if (action === 'pause') pausePlayback(position);
+    else if (action === 'seek')  { S.offsetAt = position + lag; if (S.playing) startPlayback(S.offsetAt); }
+  });
+
+  S.socket.on('master_volume', ({ volume }) => {
+    if (S.gainNode) S.gainNode.gain.setTargetAtTime(volume, S.audioCtx.currentTime, 0.05);
+  });
+
+  S.socket.on('vu_level', ({ level, layer }) => setVU(layer, level));
+
+  S.socket.on('chat_message', (msg) => addChatMsg(msg));
+
+  S.socket.on('peer_disconnected', ({ layer }) => {
+    document.getElementById('conn-label').textContent = `Capa ${LAYER_NAMES[layer]} desconectada`;
+  });
+
+  S.socket.on('error', ({ message }) => {
+    showError('join-error', message);
+  });
+
+  S.socket.on('pong_time', ({ serverTime }) => {
+    S.latency = (Date.now() - serverTime) / 2;
+  });
+}
+
+// ── Room actions ───────────────────────────────────────────────────────────
+async function createRoom() {
+  const file = document.getElementById('host-file').files[0];
+  const name = document.getElementById('host-song-name').value.trim() || file?.name || 'Sin nombre';
+  if (!file) return;
+  S.role = 'host'; S.songName = name;
+  initSocket();
+  S.socket.emit('ping_time');
+  S.socket.emit('create_room', { song: name });
+}
+
+async function joinRoom() {
+  const code = document.getElementById('join-code').value.trim().toUpperCase();
+  const file = document.getElementById('guest-file').files[0];
+  if (!file || code.length !== 4) return;
+  S.role = 'guest'; S.roomCode = code;
+  initSocket();
+  S.socket.emit('ping_time');
+  S.socket.emit('join_room', { code });
+}
+
+function sendReady() {
+  document.getElementById('ready-btn').disabled = true;
+  document.getElementById('ready-btn').textContent = 'Esperando…';
+  S.audioCtx.resume().then(() => {
+    // Warm up pipeline
+    const buf = S.audioCtx.createBuffer(1, S.audioCtx.sampleRate * 0.5, S.audioCtx.sampleRate);
+    const src = S.audioCtx.createBufferSource();
+    src.buffer = buf; src.connect(S.audioCtx.destination); src.start();
+  });
+  S.socket.emit('ready');
+}
+
+function sendRehearsal() {
+  S.audioCtx.resume();
+  S.socket.emit('rehearsal_start');
+}
+
+function shareRoom() {
+  const url = location.origin + '/?join=' + S.roomCode;
+  if (navigator.share) {
+    navigator.share({ title: 'SplitWave — ' + S.songName, url });
+  } else {
+    navigator.clipboard.writeText(url).then(() => alert('Link copiado: ' + url));
+  }
+}
+
+// ── Setup screens ──────────────────────────────────────────────────────────
+function setupReady() {
+  const isHost = S.role === 'host';
+  document.getElementById('ready-song-name').textContent = S.songName;
+  document.getElementById('ready-role').textContent = `Tu capa · ${LAYER_NAMES[S.layer]}`;
+  const badge = document.getElementById('ready-badge');
+  badge.textContent = 'CAPA ' + LAYER_NAMES[S.layer];
+  badge.className = 'layer-badge layer-' + S.layer;
+  if (isHost) document.getElementById('rehearsal-btn').style.display = '';
+  goTo('screen-ready');
+}
+
+function setupPlayingScreen() {
+  const isHost = S.role === 'host';
+  document.getElementById('playing-song-name').textContent = S.songName;
+  document.getElementById('playing-role').textContent = 'Capa ' + LAYER_NAMES[S.layer] + ' activa';
+  const pb = document.getElementById('playing-badge');
+  pb.textContent = 'CAPA ' + LAYER_NAMES[S.layer];
+  pb.className = 'layer-badge layer-' + S.layer;
+  if (isHost) document.getElementById('fader-row').style.display = 'flex';
+  buildVU(S.totalDevices);
+  // Conn layers badges
+  const cl = document.getElementById('conn-layers');
+  cl.innerHTML = '';
+  for (let i = 0; i < S.totalDevices; i++) {
+    cl.innerHTML += `<span class="layer-badge layer-${i}">CAPA ${LAYER_NAMES[i]}</span>`;
+  }
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+function updatePlayBtn() {
+  document.getElementById('play-btn').textContent = S.playing ? '⏸' : '▶';
+}
+function fmt(s) {
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return `${m}:${sec.toString().padStart(2, '0')}`;
+}
+function showError(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg; el.classList.add('active');
+  setTimeout(() => el.classList.remove('active'), 4000);
+}
+function disconnect() {
+  if (S.socket) { S.socket.disconnect(); S.socket = null; }
+  if (S.sourceNode) { try { S.sourceNode.stop(); } catch(e){} }
+  stopLoops();
+  Object.assign(S, { role: null, roomCode: null, audioBuffer: null, sourceNode: null,
+    gainNode: null, analyser: null, playing: false, songName: '', layer: 0,
+    totalDevices: 1, unreadChat: 0, activePanel: null, pendingStartAt: null });
+  document.getElementById('ready-btn').disabled = false;
+  document.getElementById('ready-btn').textContent = '¡Listo! ✓';
+  document.getElementById('rehearsal-btn').style.display = 'none';
+  document.getElementById('qr-container').innerHTML = '';
+  goTo('screen-home');
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  const p = new URLSearchParams(location.search).get('join');
+  if (p) {
+    document.getElementById('join-code').value = p.toUpperCase();
+    goTo('screen-join'); checkJoinBtn();
+  } else {
+    goTo('screen-home');
+  }
+});
+</script>
+</body>
+</html>
